@@ -37,17 +37,17 @@ spring:
           filters:
             - StripPrefix=0
         - id: timetable-service
-          uri: lb://TIMETABLE-SERVICE
+          uri: lb://timetable-service
           predicates:
-            - Path=/api/timetable/**
+            - Path=/api/timetable/**, /api/departments/**, /api/academic/**
           filters:
             - StripPrefix=0
 
 eureka:
   client:
-    enabled: false
-    register-with-eureka: false
-    fetch-registry: false
+    enabled: true
+    register-with-eureka: true
+    fetch-registry: true
   instance:
     prefer-ip-address: true
 

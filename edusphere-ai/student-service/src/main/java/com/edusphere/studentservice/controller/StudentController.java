@@ -46,7 +46,12 @@ public class StudentController {
     // ALL roles can read students
     @GetMapping
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','PRINCIPAL','PLACEMENT_OFFICER','HOD','FACULTY','CLASS_TUTOR','STUDENT')")
-    public ResponseEntity<List<StudentResponse>> getAllStudents() {
+    public ResponseEntity<List<StudentResponse>> getAllStudents(
+            @RequestParam(required = false) String department,
+            @RequestParam(required = false) Integer semester) {
+        if (department != null && semester != null) {
+            return ResponseEntity.ok(studentService.getStudentsByDeptAndSem(department, semester));
+        }
         return ResponseEntity.ok(studentService.getAllStudents());
     }
 

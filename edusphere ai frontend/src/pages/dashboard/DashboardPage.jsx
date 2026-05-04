@@ -9,9 +9,22 @@ import {
   Refresh, EmojiEvents, Groups
 } from '@mui/icons-material';
 import { 
+  Grid, Card, CardContent, Typography, Box, Stack, 
+  LinearProgress, CircularProgress, Chip, ButtonBase, 
+  Skeleton, Alert, Divider 
+} from '@mui/material';
+import {
+  EventNote, AssignmentTurnedIn, Work, Chat, MenuBook,
+  Notifications, TrendingDown, CheckCircle, Cancel,
+  Info, Warning, Error as ErrorIcon, ChevronRight
+} from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
+import { 
   getDashboardStats, getStudentStats 
 } from '../../api/dashboardAPI';
-import { getAllDepartments } from '../../api/constantsAPI';
+import { getAllDepartments, getSemesters } from '../../api/constantsAPI';
+import axiosInstance from '../../api/axiosInstance';
+import { getPublishedCurriculumByDept } from '../../api/timetableAPI';
 
 const GENDER_COLORS = { 
   Male: '#3B82F6', Female: '#EC4899', Other: '#6B7280' 
@@ -21,6 +34,24 @@ const DashboardPage = () => {
   const role = localStorage.getItem('edusphere_role');
   const name = localStorage.getItem('edusphere_name');
   const dept = localStorage.getItem('edusphere_department');
+  const token = localStorage.getItem('edusphere_token');
+  const navigate = useNavigate();
+
+  let userId = null;
+  let userSem = 1;
+  if (token) {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      userId = payload.id;
+      userSem = payload.semester || 1;
+    } catch (e) {}
+  }
+
+  const [studentDash, setStudentDash] = useState({
+    stats: null, curriculum: null, marks: null, 
+    attendance: null, events: null, placement: null, 
+    notifications: null, loading: true, errors: {}
+  });
 
   const [userStats, setUserStats]       = useState(null);
   const [studentStats, setStudentStats] = useState(null);
@@ -29,6 +60,10 @@ const DashboardPage = () => {
     ECE: '#F59E0B', EEE: '#EF4444',
     MECH: '#8B5CF6', CIVIL: '#06B6D4'
   });
+
+  const [loading, setLoading]           = useState(true);
+  const [error, setError]               = useState('');
+  const [lastUpdated, setLastUpdated]   = useState(null);
 
   // Fetch department colors from backend
   useEffect(() => {
@@ -49,20 +84,49 @@ const DashboardPage = () => {
     };
     fetchDeptColors();
   }, []);
-  const [loading, setLoading]           = useState(true);
-  const [error, setError]               = useState('');
-  const [lastUpdated, setLastUpdated]   = useState(null);
 
   useEffect(() => {
-    loadAllStats();
-  }, []);
+    if (role === 'STUDENT') {
+      loadStudentDash();
+    } else {
+      loadAllStats();
+    }
+  }, [role]);
+
+  const loadStudentDash = async () => {
+    setStudentDash(prev => ({ ...prev, loading: true }));
+    
+    const fetchers = {
+      stats: axiosInstance.get(`/api/students/stats/dashboard`),
+      curriculum: getPublishedCurriculumByDept(dept),
+      marks: userId ? axiosInstance.get(`/api/students/${userId}/marks`) : Promise.resolve({ data: [] }),
+      attendance: userId ? axiosInstance.get(`/api/attendance/student/${userId}/summary`) : Promise.resolve({ data: null }),
+      events: axiosInstance.get(`/api/students/events`).catch(() => ({ data: [] })),
+      placement: axiosInstance.get(`/api/placement/drives`).catch(() => ({ data: [] })),
+      notifications: axiosInstance.get(`/api/notifications`).catch(() => ({ data: [] }))
+    };
+
+    const results = await Promise.allSettled(Object.values(fetchers));
+    const keys = Object.keys(fetchers);
+    const newData = { loading: false, errors: {} };
+
+    results.forEach((res, idx) => {
+      const key = keys[idx];
+      if (res.status === 'fulfilled') {
+        newData[key] = res.value.data !== undefined ? res.value.data : res.value;
+      } else {
+        newData.errors[key] = true;
+      }
+    });
+
+    setStudentDash(prev => ({ ...prev, ...newData }));
+  };
 
   const loadAllStats = async () => {
     try {
       setLoading(true);
       setError('');
       
-      // Fetch both in parallel
       const [uStats, sStats] = await Promise.allSettled([
         getDashboardStats(),
         getStudentStats()
@@ -71,12 +135,10 @@ const DashboardPage = () => {
       if (uStats.status === 'fulfilled') {
         setUserStats(uStats.value);
       } else {
-        setError('Failed to load user stats: ' 
-          + uStats.reason?.message);
+        setError('Failed to load user stats');
       }
 
-      if (sStats.status === 'fulfilled' 
-          && sStats.value) {
+      if (sStats.status === 'fulfilled' && sStats.value) {
         setStudentStats(sStats.value);
       }
 
@@ -88,579 +150,261 @@ const DashboardPage = () => {
     }
   };
 
-  // ── Derive chart data from API responses ──
-
-  // Dept bar chart from userStats
-  const deptChartData = userStats?.studentsByDepartment
-    ? Object.entries(userStats.studentsByDepartment)
-        .map(([dept, count]) => ({
-          dept,
-          Students: count,
-          fill: deptColors[dept] || '#6B7280'
-        }))
-        .sort((a,b) => b.Students - a.Students)
-    : [];
-
-  // Year bar chart
-  const yearChartData = userStats?.studentsByYear
-    ? Object.entries(userStats.studentsByYear)
-        .filter(([, v]) => v > 0)
-        .map(([year, count]) => ({
-          year: year.replace(' year',''),
-          Students: count
-        }))
-    : [];
-
-  // Gender pie from studentStats
-  const genderChartData = studentStats?.genderDistribution
-    ? Object.entries(studentStats.genderDistribution)
-        .map(([gender, count]) => ({
-          name: gender,
-          value: count,
-          color: GENDER_COLORS[gender] || '#6B7280'
-        }))
-    : [];
-
-  // CGPA distribution
-  const cgpaChartData = studentStats?.cgpaDistribution
-    ? Object.entries(studentStats.cgpaDistribution)
-        .map(([range, count]) => ({
-          range,
-          Students: count
-        }))
-    : [];
-
-  // Avg CGPA per dept
-  const avgCgpaData = studentStats?.averageCgpaByDepartment
-    ? Object.entries(studentStats.averageCgpaByDepartment)
-        .map(([dept, avg]) => ({
-          dept,
-          'Avg CGPA': avg,
-          fill: deptColors[dept] || '#6B7280'
-        }))
-    : [];
-
-  // Stat cards
-  const statCards = [
-    {
-      label:    'Total Students',
-      value:    userStats?.totalStudents ?? '—',
-      sub:      'Across all departments',
-      icon:     <School/>,
-      color:    '#3B82F6',
-      bg:       '#EFF6FF'
-    },
-    {
-      label:    'Teaching Staff',
-      value:    userStats 
-        ? (userStats.totalFaculty || 0) 
-          + (userStats.totalTutors || 0) 
-          + (userStats.totalHODs || 0)
-        : '—',
-      sub:      'Faculty + Tutors + HODs',
-      icon:     <People/>,
-      color:    '#10B981',
-      bg:       '#ECFDF5'
-    },
-    {
-      label:    'Departments',
-      value:    userStats?.totalDepartments ?? '—',
-      sub:      'Active departments',
-      icon:     <AccountBalance/>,
-      color:    '#F59E0B',
-      bg:       '#FFFBEB'
-    },
-    {
-      label:    'Top Performers',
-      value:    studentStats?.topPerformers ?? '—',
-      sub:      'CGPA 8.5 and above',
-      icon:     <EmojiEvents/>,
-      color:    '#8B5CF6',
-      bg:       '#F5F3FF'
-    },
-  ];
-
-  const card = {
-    backgroundColor: '#fff',
-    borderRadius: '12px',
-    padding: '20px',
-    border: '1px solid #E5E7EB',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-  };
-
   const getGreeting = () => {
     const h = new Date().getHours();
-    return h < 12 
-      ? 'Good Morning' 
-      : h < 17 
-        ? 'Good Afternoon' 
-        : 'Good Evening';
+    return h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening';
   };
 
-  // Loading skeleton
-  if (loading) return (
-    <div style={{ 
-      width:'100%', display:'flex',
-      flexDirection:'column', gap:'16px'
-    }}>
-      {/* Skeleton header */}
-      <div style={{ height:'60px', borderRadius:'12px',
-        background:'linear-gradient(90deg,#f0f0f0 25%,#e0e0e0 50%,#f0f0f0 75%)',
-        animation:'shimmer 1.5s infinite'
-      }}/>
-      {/* Skeleton cards */}
-      <div style={{
-        display:'grid', 
-        gridTemplateColumns:'repeat(4,1fr)', gap:'16px'
-      }}>
-        {[1,2,3,4].map(i => (
-          <div key={i} style={{ 
-            height:'100px', borderRadius:'12px',
-            backgroundColor:'#F3F4F6'
-          }}/>
-        ))}
-      </div>
-      {/* Skeleton charts */}
-      <div style={{
-        display:'grid',
-        gridTemplateColumns:'1fr 1fr', gap:'16px'
-      }}>
-        {[1,2].map(i => (
-          <div key={i} style={{ 
-            height:'280px', borderRadius:'12px',
-            backgroundColor:'#F3F4F6'
-          }}/>
-        ))}
-      </div>
-      <style>{`
-        @keyframes shimmer {
-          0%{background-position:-200% 0}
-          100%{background-position:200% 0}
-        }
-      `}</style>
+  // 1. Loading State
+  if (loading && role !== 'STUDENT') return (
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <Skeleton variant="rectangular" height={60} sx={{ borderRadius: '12px' }} />
+      <Grid container spacing={2}>
+        {[1,2,3,4].map(i => <Grid item xs={3} key={i}><Skeleton variant="rectangular" height={100} sx={{ borderRadius: '12px' }} /></Grid>)}
+      </Grid>
+      <Grid container spacing={2}>
+        <Grid item xs={6}><Skeleton variant="rectangular" height={300} sx={{ borderRadius: '12px' }} /></Grid>
+        <Grid item xs={6}><Skeleton variant="rectangular" height={300} sx={{ borderRadius: '12px' }} /></Grid>
+      </Grid>
     </div>
   );
 
-  return (
-    <div style={{ width:'100%' }}>
-
-      {/* Header */}
-      <div style={{ 
-        display:'flex', justifyContent:'space-between',
-        alignItems:'flex-start', marginBottom:'24px',
-        flexWrap:'wrap', gap:'12px'
-      }}>
-        <div>
-          <h1 style={{ 
-            color:'#0F2744', fontWeight:800,
-            fontSize:'24px', margin:0 
-          }}>
-            {getGreeting()}, {name?.split(' ')[0]} 👋
-          </h1>
-          <p style={{ 
-            color:'#6B7280', margin:'4px 0 0', 
-            fontSize:'13px'
-          }}>
-            {new Date().toLocaleDateString('en-IN', {
-              weekday:'long', year:'numeric',
-              month:'long', day:'numeric'
-            })}
-            {dept && dept !== 'ALL' 
-              ? ` · ${dept} Department` : ''}
-          </p>
-        </div>
-
-        {/* Refresh button + last updated */}
-        <div style={{ 
-          display:'flex', alignItems:'center', gap:'12px' 
-        }}>
-          {lastUpdated && (
-            <span style={{ 
-              color:'#9CA3AF', fontSize:'11px' 
-            }}>
-              Updated {lastUpdated.toLocaleTimeString()}
-            </span>
-          )}
-          <button
-            onClick={loadAllStats}
-            style={{
-              display:'flex', alignItems:'center', 
-              gap:'6px',
-              padding:'8px 16px',
-              backgroundColor:'#0F2744',
-              color:'#fff', border:'none',
-              borderRadius:'8px', cursor:'pointer',
-              fontSize:'13px', fontWeight:600
-            }}
-          >
-            <Refresh style={{ fontSize:'16px' }}/>
-            Refresh
-          </button>
-        </div>
+  // 2. Student Role
+  if (role === 'STUDENT') {
+    if (studentDash.loading) return (
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <Skeleton variant="rectangular" height={60} sx={{ borderRadius: '12px' }} />
+        <Grid container spacing={3}>
+          {[1,2,3,4].map(i => <Grid item xs={3} key={i}><Skeleton variant="rectangular" height={120} sx={{ borderRadius: '16px' }} /></Grid>)}
+        </Grid>
+        <Grid container spacing={3}>
+          <Grid item xs={8}><Skeleton variant="rectangular" height={400} sx={{ borderRadius: '16px' }} /></Grid>
+          <Grid item xs={4}><Skeleton variant="rectangular" height={400} sx={{ borderRadius: '16px' }} /></Grid>
+        </Grid>
       </div>
+    );
 
-      {/* Error Banner */}
-      {error && (
-        <div style={{
-          backgroundColor:'#FEF2F2',
-          border:'1px solid #FECACA',
-          borderRadius:'10px', padding:'12px 16px',
-          marginBottom:'20px', color:'#DC2626',
-          fontSize:'13px', display:'flex',
-          justifyContent:'space-between',
-          alignItems:'center'
-        }}>
-          <span>⚠️ {error}</span>
-          <button onClick={loadAllStats}
-            style={{
-              background:'none', border:'1px solid #DC2626',
-              color:'#DC2626', borderRadius:'6px',
-              padding:'4px 10px', cursor:'pointer',
-              fontSize:'12px'
-            }}>
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Stat Cards */}
-      <div style={{
-        display:'grid',
-        gridTemplateColumns:'repeat(4,1fr)',
-        gap:'16px', marginBottom:'24px'
-      }}>
-        {statCards.map((c, i) => (
-          <div key={i} style={card}>
-            <div style={{ 
-              display:'flex', justifyContent:'space-between',
-              alignItems:'flex-start'
-            }}>
-              <div>
-                <p style={{ 
-                  color:'#6B7280', fontSize:'11px',
-                  fontWeight:600, margin:'0 0 8px',
-                  textTransform:'uppercase', 
-                  letterSpacing:'0.6px'
-                }}>
-                  {c.label}
-                </p>
-                <p style={{ 
-                  color:'#0F2744', fontSize:'34px',
-                  fontWeight:800, margin:'0 0 4px',
-                  lineHeight:1
-                }}>
-                  {c.value === '—' 
-                    ? <span style={{color:'#D1D5DB'}}>—</span>
-                    : c.value.toLocaleString()}
-                </p>
-                <p style={{ 
-                  color:'#9CA3AF', fontSize:'11px', margin:0 
-                }}>
-                  {c.sub}
-                </p>
-              </div>
-              <div style={{
-                width:'44px', height:'44px',
-                backgroundColor:c.bg, borderRadius:'10px',
-                display:'flex', alignItems:'center',
-                justifyContent:'center', flexShrink:0
-              }}>
-                {React.cloneElement(c.icon, { 
-                  style:{color:c.color, fontSize:'22px'} 
-                })}
-              </div>
-            </div>
+    return (
+      <div style={{ width: '100%' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+          <div>
+            <h1 style={{ color: '#0F2744', fontWeight: 800, fontSize: '24px', margin: 0 }}>
+              {getGreeting()}, {name?.split(' ')[0]} 👋
+            </h1>
+            <p style={{ color: '#6B7280', margin: '4px 0 0', fontSize: '13px' }}>
+              {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+              {dept && dept !== 'ALL' ? ` · ${dept} Department` : ''}
+            </p>
           </div>
-        ))}
-      </div>
-
-      {/* No data notice if student-service empty */}
-      {studentStats?.totalStudents === 0 && (
-        <div style={{
-          backgroundColor:'#FFFBEB',
-          border:'1px solid #FDE68A',
-          borderRadius:'10px', padding:'12px 16px',
-          marginBottom:'20px', color:'#92400E',
-          fontSize:'13px'
-        }}>
-          ⚠️ Student profiles not loaded yet. 
-          Run <strong>02_students_profile_fixed.sql</strong> 
-          in pgAdmin on edusphere_student database to load 
-          600 student profiles and see chart data.
-        </div>
-      )}
-
-      {/* Charts Row 1 */}
-      <div style={{
-        display:'grid',
-        gridTemplateColumns:'1fr 1fr',
-        gap:'16px', marginBottom:'16px'
-      }}>
-
-        {/* Students by Department */}
-        <div style={card}>
-          <h3 style={{ 
-            color:'#0F2744', fontWeight:700,
-            margin:'0 0 20px', fontSize:'15px'
-          }}>
-            Students by Department
-            <span style={{ 
-              color:'#9CA3AF', fontSize:'11px',
-              fontWeight:400, marginLeft:'8px'
-            }}>
-              (from database)
-            </span>
-          </h3>
-          {deptChartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={deptChartData}
-                margin={{top:5,right:10,left:-20,bottom:5}}>
-                <CartesianGrid 
-                  strokeDasharray="3 3" stroke="#F3F4F6"/>
-                <XAxis dataKey="dept" 
-                  tick={{fontSize:12, fill:'#6B7280'}}/>
-                <YAxis 
-                  tick={{fontSize:12, fill:'#6B7280'}}/>
-                <Tooltip
-                  contentStyle={{
-                    borderRadius:'8px', border:'none',
-                    boxShadow:'0 4px 12px rgba(0,0,0,0.1)'
-                  }}/>
-                <Bar dataKey="Students" radius={[4,4,0,0]}>
-                  {deptChartData.map((entry, i) => (
-                    <Cell key={i} fill={entry.fill}/>
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div style={{ 
-              height:'220px', display:'flex',
-              alignItems:'center', justifyContent:'center',
-              color:'#9CA3AF', fontSize:'13px',
-              flexDirection:'column', gap:'8px'
-            }}>
-              <span style={{fontSize:'32px'}}>📊</span>
-              No department data available
-            </div>
-          )}
         </div>
 
-        {/* Students by Year */}
-        <div style={card}>
-          <h3 style={{ 
-            color:'#0F2744', fontWeight:700,
-            margin:'0 0 20px', fontSize:'15px'
-          }}>
-            Enrollment by Year
-            <span style={{ 
-              color:'#9CA3AF', fontSize:'11px',
-              fontWeight:400, marginLeft:'8px'
-            }}>
-              (from database)
-            </span>
-          </h3>
-          {yearChartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={yearChartData}
-                margin={{top:5,right:10,left:-20,bottom:5}}>
-                <CartesianGrid 
-                  strokeDasharray="3 3" stroke="#F3F4F6"/>
-                <XAxis dataKey="year" 
-                  tick={{fontSize:12, fill:'#6B7280'}}/>
-                <YAxis 
-                  tick={{fontSize:12, fill:'#6B7280'}}/>
-                <Tooltip
-                  contentStyle={{
-                    borderRadius:'8px', border:'none',
-                    boxShadow:'0 4px 12px rgba(0,0,0,0.1)'
-                  }}/>
-                <Bar dataKey="Students" fill="#3B82F6" 
-                  radius={[4,4,0,0]}/>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div style={{ 
-              height:'220px', display:'flex',
-              alignItems:'center', justifyContent:'center',
-              color:'#9CA3AF', fontSize:'13px',
-              flexDirection:'column', gap:'8px'
-            }}>
-              <span style={{fontSize:'32px'}}>📈</span>
-              No year data available
-            </div>
-          )}
-        </div>
-      </div>
+        <Grid container spacing={3} sx={{ mb: 4 }}>
+          {[
+            { label: 'CGPA', value: studentDash.stats?.cgpa?.toFixed(2) || '—', sub: '/ 10.0', icon: <EmojiEvents />, color: studentDash.stats?.cgpa < 6.0 ? '#EF4444' : studentDash.stats?.cgpa < 7.5 ? '#F59E0B' : '#10B981' },
+            { label: 'Attendance', value: studentDash.stats?.attendancePercentage ? `${studentDash.stats.attendancePercentage}%` : '—', sub: studentDash.stats?.attendancePercentage < 85 ? 'Below threshold' : 'On track', icon: <AssignmentTurnedIn />, color: studentDash.stats?.attendancePercentage < 75 ? '#EF4444' : studentDash.stats?.attendancePercentage < 85 ? '#F59E0B' : '#10B981' },
+            { label: 'Subjects', value: studentDash.curriculum?.find(g => g.semester === userSem)?.subjects?.length || '—', sub: `Semester ${userSem}`, icon: <MenuBook />, color: '#3B82F6' },
+            { label: 'Backlogs', value: studentDash.stats?.backlogs ?? '—', sub: studentDash.stats?.backlogs === 0 ? 'Clear' : 'Pending', icon: <ErrorIcon />, color: studentDash.stats?.backlogs === 0 ? '#10B981' : '#EF4444' }
+          ].map((card, i) => (
+            <Grid item xs={12} sm={6} md={3} key={i}>
+              <Card sx={{ borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)', border: '1px solid #E5E7EB' }}>
+                <CardContent sx={{ p: 3 }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Box>
+                      <Typography variant="overline" sx={{ color: '#6B7280', fontWeight: 700 }}>{card.label}</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, color: '#0F2744' }}>{card.value}</Typography>
+                      <Typography variant="caption" sx={{ color: card.color, fontWeight: 700 }}>{card.sub}</Typography>
+                    </Box>
+                    <Box sx={{ p: 1.5, borderRadius: '12px', bgcolor: `${card.color}15`, color: card.color }}>{card.icon}</Box>
+                  </Stack>
+                </CardContent>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
 
-      {/* Charts Row 2 */}
-      <div style={{
-        display:'grid',
-        gridTemplateColumns:'1fr 1fr',
-        gap:'16px', marginBottom:'16px'
-      }}>
-
-        {/* Gender Pie */}
-        <div style={card}>
-          <h3 style={{ 
-            color:'#0F2744', fontWeight:700,
-            margin:'0 0 16px', fontSize:'15px'
-          }}>
-            Gender Distribution
-            <span style={{ 
-              color:'#9CA3AF', fontSize:'11px',
-              fontWeight:400, marginLeft:'8px'
-            }}>
-              (from student profiles)
-            </span>
-          </h3>
-          {genderChartData.length > 0 ? (
-            <div style={{ 
-              display:'flex', alignItems:'center',
-              gap:'24px' 
-            }}>
-              <ResponsiveContainer width="55%" height={180}>
-                <PieChart>
-                  <Pie data={genderChartData} 
-                    cx="50%" cy="50%"
-                    innerRadius={50} outerRadius={75}
-                    paddingAngle={3} dataKey="value">
-                    {genderChartData.map((e, i) => (
-                      <Cell key={i} fill={e.color}/>
+        <Grid container spacing={3} sx={{ mb: 4 }}>
+          <Grid item xs={12} lg={8}>
+            <Card sx={{ borderRadius: '16px', border: '1px solid #E5E7EB' }}>
+              <Box sx={{ p: 3, borderBottom: '1px solid #F3F4F6', display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>Semester Subjects</Typography>
+                <Chip label={`Sem ${userSem}`} color="primary" variant="soft" />
+              </Box>
+              <CardContent sx={{ p: 0 }}>
+                {studentDash.errors.curriculum ? <Box sx={{ p: 4, textAlign: 'center' }}>Could not load subjects</Box> : (
+                  <Stack divider={<Divider />}>
+                    {(studentDash.curriculum?.find(g => g.semester === userSem)?.subjects || []).map((sub, i) => {
+                      const marks = studentDash.marks?.find(m => m.subjectCode === sub.subjectCode)?.internalMarks || 0;
+                      return (
+                        <Box key={i} sx={{ p: 3 }}>
+                          <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{sub.title}</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 700 }}>{marks}%</Typography>
+                          </Stack>
+                          <LinearProgress variant="determinate" value={marks} sx={{ height: 8, borderRadius: 4 }} />
+                        </Box>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} lg={4}>
+            <Stack spacing={3}>
+              <Card sx={{ borderRadius: '16px', border: '1px solid #E5E7EB' }}>
+                <CardContent sx={{ p: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Attendance Overview</Typography>
+                  <Stack direction="row" spacing={3} alignItems="center">
+                    <CircularProgress variant="determinate" value={studentDash.stats?.attendancePercentage || 0} size={80} thickness={5} />
+                    <Box>
+                      <Typography variant="h5" sx={{ fontWeight: 800 }}>{studentDash.stats?.attendancePercentage || 0}%</Typography>
+                      <Typography variant="caption">Overall Attendance</Typography>
+                    </Box>
+                  </Stack>
+                </CardContent>
+              </Card>
+              <Card sx={{ borderRadius: '16px', border: '1px solid #E5E7EB' }}>
+                <CardContent sx={{ p: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Upcoming Events</Typography>
+                  <Stack spacing={2}>
+                    {(studentDash.events || []).slice(0, 3).map((ev, i) => (
+                      <Box key={i} sx={{ p: 1.5, bgcolor: '#F9FAFB', borderRadius: '12px' }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{ev.title}</Typography>
+                        <Typography variant="caption" sx={{ color: '#6B7280' }}>{new Date(ev.date).toLocaleDateString()}</Typography>
+                      </Box>
                     ))}
-                  </Pie>
-                  <Tooltip/>
-                </PieChart>
-              </ResponsiveContainer>
-              <div>
-                {genderChartData.map((g, i) => (
-                  <div key={i} style={{ 
-                    display:'flex', alignItems:'center',
-                    gap:'10px', marginBottom:'14px'
-                  }}>
-                    <div style={{
-                      width:'12px', height:'12px',
-                      borderRadius:'50%',
-                      backgroundColor:g.color, flexShrink:0
-                    }}/>
-                    <div>
-                      <div style={{ 
-                        color:'#0F2744', fontWeight:700,
-                        fontSize:'18px', lineHeight:1
-                      }}>
-                        {g.value.toLocaleString()}
-                      </div>
-                      <div style={{ 
-                        color:'#9CA3AF', fontSize:'11px' 
-                      }}>
-                        {g.name}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div style={{ 
-              height:'180px', display:'flex',
-              alignItems:'center', justifyContent:'center',
-              color:'#9CA3AF', fontSize:'13px',
-              flexDirection:'column', gap:'8px'
-            }}>
-              <span style={{fontSize:'32px'}}>🥧</span>
-              Load student profiles to see gender data
-            </div>
-          )}
-        </div>
+                  </Stack>
+                </CardContent>
+              </Card>
+            </Stack>
+          </Grid>
+        </Grid>
 
-        {/* CGPA Distribution */}
-        <div style={card}>
-          <h3 style={{ 
-            color:'#0F2744', fontWeight:700,
-            margin:'0 0 20px', fontSize:'15px'
-          }}>
-            CGPA Distribution
-            <span style={{ 
-              color:'#9CA3AF', fontSize:'11px',
-              fontWeight:400, marginLeft:'8px'
-            }}>
-              (from student profiles)
-            </span>
-          </h3>
-          {cgpaChartData.length > 0 
-            && cgpaChartData.some(d => d.Students > 0) ? (
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={cgpaChartData}
-                margin={{top:5,right:10,left:-25,bottom:5}}>
-                <CartesianGrid 
-                  strokeDasharray="3 3" stroke="#F3F4F6"/>
-                <XAxis dataKey="range" 
-                  tick={{fontSize:10, fill:'#6B7280'}}/>
-                <YAxis 
-                  tick={{fontSize:11, fill:'#6B7280'}}/>
-                <Tooltip
-                  contentStyle={{
-                    borderRadius:'8px', border:'none',
-                    boxShadow:'0 4px 12px rgba(0,0,0,0.1)'
-                  }}/>
-                <Bar dataKey="Students" fill="#10B981" 
-                  radius={[4,4,0,0]}/>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div style={{ 
-              height:'180px', display:'flex',
-              alignItems:'center', justifyContent:'center',
-              color:'#9CA3AF', fontSize:'13px',
-              flexDirection:'column', gap:'8px'
-            }}>
-              <span style={{fontSize:'32px'}}>📉</span>
-              Load student profiles to see CGPA data
-            </div>
-          )}
+        <Grid container spacing={3}>
+          <Grid item xs={12} md={4}>
+            <Card sx={{ borderRadius: '16px', height: '100%', border: '1px solid #E5E7EB' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Placement Eligibility</Typography>
+                <Stack spacing={2}>
+                  {[
+                    { label: 'CGPA ≥ 7.5', pass: (studentDash.stats?.cgpa || 0) >= 7.5 },
+                    { label: 'Attendance ≥ 75%', pass: (studentDash.stats?.attendancePercentage || 0) >= 75 },
+                    { label: 'No Active Backlogs', pass: (studentDash.stats?.backlogs || 0) === 0 }
+                  ].map((cond, i) => (
+                    <Stack key={i} direction="row" spacing={1.5} alignItems="center">
+                      {cond.pass ? <CheckCircle sx={{ color: '#10B981' }} /> : <Cancel sx={{ color: '#EF4444' }} />}
+                      <Typography variant="body2">{cond.label}</Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <Card sx={{ borderRadius: '16px', height: '100%', border: '1px solid #E5E7EB' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Notifications</Typography>
+                <Stack spacing={2}>
+                  {(studentDash.notifications || []).slice(0, 3).map((n, i) => (
+                    <Box key={i}>
+                      <Typography variant="body2">{n.message}</Typography>
+                      <Typography variant="caption" sx={{ color: '#9CA3AF' }}>{new Date(n.timestamp).toLocaleTimeString()}</Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <Card sx={{ borderRadius: '16px', height: '100%', border: '1px solid #E5E7EB' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Quick Access</Typography>
+                <Grid container spacing={1.5}>
+                  {[
+                    { label: 'Curriculum', path: '/courses', icon: <School /> },
+                    { label: 'Timetable', path: '/timetable', icon: <EventNote /> },
+                    { label: 'Attendance', path: '/attendance', icon: <AssignmentTurnedIn /> },
+                    { label: 'Placement', path: '/placement', icon: <Work /> },
+                    { label: 'AI Chatbot', path: '/ai-chatbot', icon: <Chat /> },
+                    { label: 'Library', path: '/library', icon: <MenuBook /> }
+                  ].map((btn, i) => (
+                    <Grid item xs={6} key={i}>
+                      <ButtonBase onClick={() => navigate(btn.path)} sx={{ width: '100%', p: 2, borderRadius: '12px', bgcolor: '#F8FAFC', border: '1px solid #E2E8F0', '&:hover': { bgcolor: '#F1F5F9' } }}>
+                        <Stack alignItems="center" spacing={1}>
+                          <Box sx={{ color: '#3B82F6' }}>{btn.icon}</Box>
+                          <Typography variant="caption" sx={{ fontWeight: 700 }}>{btn.label}</Typography>
+                        </Stack>
+                      </ButtonBase>
+                    </Grid>
+                  ))}
+                </Grid>
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
+      </div>
+    );
+  }
+
+  // 3. Admin/Other Role Dashboard
+  const deptChartData = userStats?.studentsByDepartment ? Object.entries(userStats.studentsByDepartment).map(([dept, count]) => ({ dept, Students: count, fill: deptColors[dept] || '#6B7280' })) : [];
+  const yearChartData = userStats?.studentsByYear ? Object.entries(userStats.studentsByYear).filter(([, v]) => v > 0).map(([year, count]) => ({ year, Students: count })) : [];
+
+  const statCards = [
+    { label: 'Total Students', value: userStats?.totalStudents ?? '—', icon: <School />, color: '#3B82F6', bg: '#EFF6FF' },
+    { label: 'Departments', value: userStats?.totalDepartments ?? '—', icon: <AccountBalance />, color: '#F59E0B', bg: '#FFFBEB' },
+    { label: 'Staff Count', value: userStats ? (userStats.totalFaculty || 0) + (userStats.totalHODs || 0) : '—', icon: <People />, color: '#10B981', bg: '#ECFDF5' },
+    { label: 'Top Performers', value: studentStats?.topPerformers ?? '—', icon: <EmojiEvents />, color: '#8B5CF6', bg: '#F5F3FF' }
+  ];
+
+  return (
+    <div style={{ width: '100%' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+        <div>
+          <h1 style={{ color: '#0F2744', fontWeight: 800, fontSize: '24px', margin: 0 }}>{getGreeting()}, {name?.split(' ')[0]} 👋</h1>
+          <p style={{ color: '#6B7280', margin: '4px 0 0', fontSize: '13px' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
         </div>
+        <button onClick={loadAllStats} style={{ padding: '8px 16px', backgroundColor: '#0F2744', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>Refresh</button>
       </div>
 
-      {/* Avg CGPA by Dept - full width */}
-      {avgCgpaData.length > 0 && (
-        <div style={card}>
-          <h3 style={{ 
-            color:'#0F2744', fontWeight:700,
-            margin:'0 0 20px', fontSize:'15px'
-          }}>
-            Average CGPA by Department
-            <span style={{ 
-              color:'#9CA3AF', fontSize:'11px',
-              fontWeight:400, marginLeft:'8px'
-            }}>
-              (from student profiles)
-            </span>
-          </h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={avgCgpaData}
-              margin={{top:5,right:20,left:-10,bottom:5}}>
-              <CartesianGrid 
-                strokeDasharray="3 3" stroke="#F3F4F6"/>
-              <XAxis dataKey="dept" 
-                tick={{fontSize:12, fill:'#6B7280'}}/>
-              <YAxis domain={[6, 10]} 
-                tick={{fontSize:12, fill:'#6B7280'}}/>
-              <Tooltip
-                formatter={(val) => [val.toFixed(2), 'Avg CGPA']}
-                contentStyle={{
-                  borderRadius:'8px', border:'none',
-                  boxShadow:'0 4px 12px rgba(0,0,0,0.1)'
-                }}/>
-              <Bar dataKey="Avg CGPA" radius={[4,4,0,0]}>
-                {avgCgpaData.map((entry, i) => (
-                  <Cell key={i} fill={entry.fill}/>
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      )}
+      {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
 
+      <Grid container spacing={3} sx={{ mb: 4 }}>
+        {statCards.map((c, i) => (
+          <Grid item xs={12} sm={6} md={3} key={i}>
+            <Card sx={{ borderRadius: '12px', border: '1px solid #E5E7EB' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Box>
+                    <Typography variant="overline" sx={{ fontWeight: 700 }}>{c.label}</Typography>
+                    <Typography variant="h4" sx={{ fontWeight: 800 }}>{c.value}</Typography>
+                  </Box>
+                  <Box sx={{ p: 1.5, borderRadius: '10px', bgcolor: c.bg, color: c.color }}>{c.icon}</Box>
+                </Stack>
+              </CardContent>
+            </Card>
+          </Grid>
+        ))}
+      </Grid>
+
+      <Grid container spacing={3}>
+        <Grid item xs={12} md={6}>
+          <Card sx={{ borderRadius: '12px', border: '1px solid #E5E7EB' }}>
+            <CardContent>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Students by Department</Typography>
+              <ResponsiveContainer width="100%" height={250}><BarChart data={deptChartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="dept" /><YAxis /><Tooltip /><Bar dataKey="Students" radius={[4,4,0,0]}>{deptChartData.map((e, i) => <Cell key={i} fill={e.fill} />)}</Bar></BarChart></ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} md={6}>
+          <Card sx={{ borderRadius: '12px', border: '1px solid #E5E7EB' }}>
+            <CardContent>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Enrollment by Year</Typography>
+              <ResponsiveContainer width="100%" height={250}><BarChart data={yearChartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="year" /><YAxis /><Tooltip /><Bar dataKey="Students" fill="#3B82F6" radius={[4,4,0,0]} /></BarChart></ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
     </div>
   );
 };

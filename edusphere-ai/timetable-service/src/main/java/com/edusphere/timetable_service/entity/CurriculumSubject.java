@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "curriculum_subjects",
@@ -52,4 +53,25 @@ public class CurriculumSubject {
 
     @Column(nullable = false)
     private Boolean isLab = false;  // true if P > 0 and L = 0
+
+    // ── Workflow fields ──────────────────────────────────────────────────────
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private CurriculumStatus status = CurriculumStatus.DRAFT;
+
+    @Column(columnDefinition = "TEXT")
+    private String hodRemarks;
+
+    @Column(columnDefinition = "TEXT")
+    private String principalRemarks;
+
+    private LocalDateTime submittedAt;
+    private LocalDateTime reviewedAt;
+    private LocalDateTime publishedAt;
+
+    @Column(length = 100)
+    private String submittedBy;     // HOD name/email who submitted
+
+    @Column(length = 100)
+    private String reviewedBy;      // Principal name/email who reviewed
 }

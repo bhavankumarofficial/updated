@@ -23,6 +23,20 @@ public class StudentService {
                 .collect(Collectors.toList());
     }
 
+    public List<StudentResponse> getStudentsByDeptAndSem(String dept, Integer sem) {
+        // Try exact case-insensitive match first
+        List<Student> students = studentRepository.findByDepartmentIgnoreCaseAndSemester(dept, sem);
+        
+        // If empty, try partial match (handles "IT" matching "Information Technology")
+        if (students.isEmpty()) {
+            students = studentRepository.findByDepartmentContainingIgnoreCaseAndSemester(dept, sem);
+        }
+        
+        return students.stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
     public StudentResponse getStudentById(Long id) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + id));

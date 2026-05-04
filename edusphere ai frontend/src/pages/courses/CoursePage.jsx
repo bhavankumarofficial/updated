@@ -1,6 +1,14 @@
+// CoursePage component
 import React, { useState, useEffect } from 'react';
 import axiosInstance from '../../api/axiosInstance';
 import { getAllDepartments, getDefaultDeptMetadata, getSemesters } from '../../api/constantsAPI';
+import CurriculumWorkflowPanel from './CurriculumWorkflowPanel';
+import { isReadOnlyCurriculumRole, canViewAllCurriculum, canWriteCurriculum } from '../../utils/roleUtils';
+import { getPublishedCurriculumByDept } from '../../api/timetableAPI';
+import { 
+  Button, Alert, Dialog, DialogTitle, DialogContent, 
+  DialogContentText, DialogActions, TextField, Box, Chip, Typography 
+} from '@mui/material';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SEM_YEARS = { 1:'1st Year',2:'1st Year',3:'2nd Year',4:'2nd Year',5:'3rd Year',6:'3rd Year',7:'4th Year',8:'4th Year' };
@@ -72,6 +80,14 @@ const CoursePage = () => {
   const [uploadParsed,    setUploadParsed]    = useState([]);
   const [uploadPreview,   setUploadPreview]   = useState(false);
 
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectRemarks, setRejectRemarks] = useState('');
+  const [curriculum, setCurriculum] = useState({ status: 'DRAFT', subjects: [] });
+
+  const showSnackbar = (msg) => flashOk(msg);
+
   const meta = deptMeta[activeDept] || deptMeta.IT;
 
   // ── TYPE color maps ──
@@ -115,27 +131,56 @@ const CoursePage = () => {
   })();
 
   const isStudent = userRole === 'STUDENT';
+  const isReadOnlyRole = isReadOnlyCurriculumRole();
 
-  // ── loadDbCurriculum ──
-  const loadDbCurriculum = async () => {
+  // Faculty & Students: load only PUBLISHED curricula for their department
+  useEffect(() => {
+    if (!isReadOnlyRole) return;
+    const dept = userDept && userDept !== 'ALL' ? userDept : activeDept;
+    if (!dept) return;
+    const loadPublished = async () => {
+      setDbLoading(true);
+      setDbError('');
+      try {
+        const data = await getPublishedCurriculumByDept(dept);
+        const semGroup = Array.isArray(data)
+          ? data.find(g => g.semester === activeSem)
+          : null;
+        setDbSubjects(semGroup?.subjects || []);
+      } catch (e) {
+        setDbError('Could not load published curriculum.');
+        setDbSubjects([]);
+      } finally {
+        setDbLoading(false);
+      }
+    };
+    loadPublished();
+  }, [isReadOnlyRole, activeDept, activeSem, userDept]);
+
+  // ── fetchCurriculum ──
+  const fetchCurriculum = async () => {
     setDbLoading(true);
     setDbError('');
     try {
-      const res = await axiosInstance.get(
-        `/api/timetable/curriculum/${activeDept}/${activeSem}`
-      );
-      setDbSubjects(Array.isArray(res.data) ? res.data : []);
+      const [subjRes, statusRes] = await Promise.all([
+        axiosInstance.get(`/api/timetable/curriculum/${activeDept}/${activeSem}`),
+        axiosInstance.get(`/api/timetable/curriculum/workflow-status/${activeDept}/${activeSem}`).catch(() => ({ data: { status: 'DRAFT', subjects: [] } }))
+      ]);
+      const subjData = Array.isArray(subjRes.data) ? subjRes.data : [];
+      setDbSubjects(subjData);
+      setCurriculum({ ...statusRes.data, subjects: subjData });
     } catch (e) {
-      setDbError('Could not load curriculum: ' +
-        (e.response?.data?.message || e.message));
+      setDbError('Could not load curriculum: ' + (e.response?.data?.message || e.message));
       setDbSubjects([]);
     } finally {
       setDbLoading(false);
     }
   };
 
+  const loadDbCurriculum = fetchCurriculum;
+
   useEffect(() => {
-    loadDbCurriculum();
+    fetchCurriculum();
   }, [activeDept, activeSem]);
 
   // ── CRUD helpers ──
@@ -733,6 +778,13 @@ const CoursePage = () => {
         )}
       </div>
 
+      {/* ── Curriculum Workflow Panel (HOD / Principal) ── */}
+      <CurriculumWorkflowPanel
+        activeDept={activeDept}
+        activeSem={activeSem}
+        onWorkflowChange={() => { if (!isReadOnlyRole) loadDbCurriculum(); }}
+      />
+
       {/* ── Dept Tabs ── */}
       <div style={{ display:'flex', gap:'8px', marginBottom:'20px', flexWrap:'wrap' }}>
         {visibleDepts.map(dept => {
@@ -870,8 +922,8 @@ const CoursePage = () => {
                     📥 Download PDF
                   </button>
                 )}
-                {/* STEP 7: Hide Add/Delete for STUDENT */}
-                {!isStudent && (
+                {/* Only HOD/Admin can add or delete subjects */}
+                {canWriteCurriculum() && (
                   <button
                     onClick={()=>{setShowAddSubj(true);setDbError('');setNewSubj({...blankSubj});}}
                     style={{padding:'8px 16px',borderRadius:'8px',border:'none',
@@ -881,7 +933,7 @@ const CoursePage = () => {
                     ＋ Add Subject
                   </button>
                 )}
-                {!isStudent && (
+                {canWriteCurriculum() && (
                   <button onClick={handleDeleteAll} disabled={subjSaving}
                     style={{padding:'8px 14px',borderRadius:'8px',
                       border:'1px solid #FECACA',backgroundColor:'#FEF2F2',
@@ -890,6 +942,21 @@ const CoursePage = () => {
                   </button>
                 )}
               </div>
+
+              {/* Principal Buttons */}
+              {userRole === 'PRINCIPAL' && curriculum.status === 'PENDING_REVIEW' && (
+                <Box sx={{ display: 'flex', gap: 1, mt: 2, mb: 2, justifyContent: 'flex-end' }}>
+                  <Button variant="contained" color="success" size="small"
+                    onClick={() => axiosInstance.patch(`/api/timetable/curriculum/${activeDept}/${activeSem}/approve`)
+                      .then(() => { fetchCurriculum(); showSnackbar("Approved. HOD has been notified."); })}>
+                    Approve
+                  </Button>
+                  <Button variant="contained" color="error" size="small"
+                    onClick={() => { setRejectTarget({ dept: activeDept, sem: activeSem }); setRejectDialogOpen(true); }}>
+                    Reject with Remarks
+                  </Button>
+                </Box>
+              )}
             </div>
 
             {/* Subjects table */}
@@ -1006,7 +1073,7 @@ const CoursePage = () => {
               Create a new curriculum by adding subjects manually,
               or upload from an Excel/CSV file.
             </p>
-            {!isStudent && (
+            {canWriteCurriculum() && (
               <div style={{display:'flex',gap:'12px',justifyContent:'center'}}>
                 <button
                   onClick={()=>{setShowAddSubj(true);setNewSubj({...blankSubj});}}
@@ -1039,6 +1106,59 @@ const CoursePage = () => {
                   }}>
                   📤 Upload CSV/Excel
                 </button>
+              </div>
+            )}
+
+            {/* Workflow Buttons for HOD */}
+            {userRole === 'HOD' && (
+              <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                {curriculum.status === 'DRAFT' && dbSubjects.length > 0 && (
+                  <Button variant="contained" color="primary"
+                    onClick={() => axiosInstance.patch(`/api/timetable/curriculum/${activeDept}/${activeSem}/submit`)
+                      .then(() => { fetchCurriculum(); showSnackbar("Sent to Principal for review."); })}>
+                    Send to Principal for Review
+                  </Button>
+                )}
+                {curriculum.status === 'PENDING_REVIEW' && (
+                  <Alert severity="warning" sx={{ mt: 2 }}>
+                    Curriculum sent to Principal. You will be notified once reviewed.
+                  </Alert>
+                )}
+                {curriculum.status === 'APPROVED' && (
+                  <>
+                    <Alert severity="success" sx={{ mt: 2 }}>
+                      Principal has approved this curriculum.
+                    </Alert>
+                    <Button variant="contained" color="success" sx={{ mt: 1 }}
+                      onClick={() => setPublishDialogOpen(true)}>
+                      Publish to Department
+                    </Button>
+                  </>
+                )}
+                {curriculum.status === 'REJECTED' && (
+                  <>
+                    <Alert severity="error" sx={{ mt: 2 }}>
+                      Rejected by Principal: <em>{curriculum.principalRemarks}</em>
+                    </Alert>
+                    <Button variant="contained" color="primary" sx={{ mt: 1 }}
+                      onClick={() => { setShowAddSubj(true); }}>
+                      Edit and Resubmit
+                    </Button>
+                  </>
+                )}
+                {curriculum.status === 'PUBLISHED' && (
+                  <>
+                    <Chip label="Published" color="info" size="small" sx={{ mt: 1 }} />
+                    <Typography variant="caption" display="block" sx={{ mt: 0.5, color: 'text.secondary' }}>
+                      Published curricula cannot be edited.
+                    </Typography>
+                  </>
+                )}
+              </Box>
+            )}
+            {isReadOnlyRole && (
+              <div style={{marginTop:'8px',fontSize:'12px',color:'#9CA3AF'}}>
+                📢 Only published curricula are visible. Contact your HOD for updates.
               </div>
             )}
           </div>
@@ -1783,6 +1903,44 @@ const CoursePage = () => {
           </div>
         </div>
       )}
+      {/* Publish Dialog */}
+      <Dialog open={publishDialogOpen} onClose={() => setPublishDialogOpen(false)}>
+        <DialogTitle>Publish Curriculum</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This will make the curriculum visible to all faculty and students in your department. Proceed?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPublishDialogOpen(false)}>Cancel</Button>
+          <Button color="success" variant="contained"
+            onClick={() => axiosInstance.patch(`/api/timetable/curriculum/${activeDept}/${activeSem}/publish`)
+              .then(() => { setPublishDialogOpen(false); fetchCurriculum(); showSnackbar("Curriculum published successfully."); })}>
+            Confirm Publish
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Reject Dialog */}
+      <Dialog open={rejectDialogOpen} onClose={() => setRejectDialogOpen(false)}>
+        <DialogTitle>Reject Curriculum</DialogTitle>
+        <DialogContent>
+          <TextField autoFocus multiline rows={3} fullWidth
+            label="Remarks for HOD (required)"
+            value={rejectRemarks} onChange={e => setRejectRemarks(e.target.value)}
+            sx={{ mt: 1 }} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRejectDialogOpen(false)}>Cancel</Button>
+          <Button color="error" variant="contained"
+            disabled={!rejectRemarks.trim()}
+            onClick={() => axiosInstance.patch(`/api/timetable/curriculum/${activeDept}/${activeSem}/reject`,
+              { principalRemarks: rejectRemarks })
+              .then(() => { setRejectDialogOpen(false); setRejectRemarks(''); fetchCurriculum(); showSnackbar("Rejected. HOD has been notified."); })}>
+            Confirm Rejection
+          </Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 };

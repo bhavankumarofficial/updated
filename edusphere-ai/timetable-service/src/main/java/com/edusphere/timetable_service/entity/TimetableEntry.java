@@ -35,9 +35,10 @@ public class TimetableEntry {
     private String gridJson;
 
     // Store faculty assignments as JSON string
-    // e.g. {"CS8391":"Dr. Suryakumar","CS8392":"Dr. Kavitha"}
-    @Column(columnDefinition = "TEXT")
-    private String facultyMapJson;
+    // e.g. {"CS8391":"email1@edu.com","CS8392":"email2@edu.com"}
+    @Convert(converter = com.edusphere.timetable_service.converter.FacultyMapConverter.class)
+    @Column(name = "faculty_map_json", columnDefinition = "TEXT")
+    private java.util.Map<String, String> facultyMap = new java.util.LinkedHashMap<>();
 
     @Column(nullable = false)
     private Boolean published = false;

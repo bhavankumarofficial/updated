@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
+import CurriculumNotificationBell from '../CurriculumNotificationBell';
 
 const Navbar = () => {
   const location = useLocation();
@@ -99,7 +100,7 @@ const Navbar = () => {
           </div>
         </div>
 
-        {/* Notification Bell */}
+        {/* Notification Bell — System */}
         <div style={{
           width:'36px', height:'36px', borderRadius:'50%',
           backgroundColor:'#F3F4F6',
@@ -108,6 +109,9 @@ const Navbar = () => {
         }}>
           <NotificationsNoneIcon style={{fontSize:'20px', color:'#6B7280'}}/>
         </div>
+
+        {/* Curriculum Workflow Notification Bell */}
+        <CurriculumNotificationBell />
 
         {/* User Avatar */}
         <div style={{ display:'flex', alignItems:'center', gap:'10px' }}>

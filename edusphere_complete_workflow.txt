@@ -1,0 +1,84 @@
+EDUSPHERE AI — COMPLETE SYSTEM WORKFLOW & API DOCUMENTATION
+=========================================================
+
+1. AUTHENTICATION & ACCESS CONTROL (IAM MODULE)
+-----------------------------------------------
+- User Login: Users (Student, Faculty, HOD, Principal) log in via the IAM Service.
+- JWT Generation: On success, the IAM Service issues a JWT containing UserID, Email, Department, and Roles.
+- API Gateway: All frontend requests pass through the API Gateway (Port 8080).
+- RBAC: Role strings follow the format "ROLE_FACULTY", "ROLE_HOD", etc.
+
+2. CURRICULUM WORKFLOW MODULE
+------------------------------
+- Drafting: HOD drafts a curriculum (Subjects, Credits, Syllabus).
+- Approval: Principal views and approves.
+- API Endpoint: POST /api/curriculum/draft, PATCH /api/curriculum/{id}/approve.
+
+3. TIMETABLE MANAGEMENT MODULE
+-------------------------------
+- Grid Generation: Monday-Friday, 8 Periods.
+- Faculty Map: JSON stored in DB: {"CS801": "faculty@edu.com", "CS802": "tutor@edu.com"}.
+- API Endpoint: GET /api/timetable/{dept}/active (Fetches active grid).
+
+4. ATTENDANCE MODULE (API & LOGIC FLOW)
+---------------------------------------
+- Auto-Detect API Flow:
+    1. Frontend calls GET /api/attendance/faculty/current-class?department=IT.
+    2. Backend checks current time against PeriodResolver.
+    3. Backend calls Timetable Service to find the subject for the current period/faculty.
+    4. Fallback: If no direct match, checks approved SubstitutionRecords.
+- Attendance Marking API Flow:
+    1. Frontend calls GET /api/attendance/students?department=IT&semester=4.
+    2. Backend fetches names from Student-Service.
+    3. Faculty submits POST /api/attendance/mark.
+    4. Payload: { subjectCode, date, period, records: [{studentId, status}] }.
+    5. Database Logic: "Upsert" (Update on Conflict) ensures idempotency.
+- Analytics API Flow:
+    1. GET /api/attendance/analytics?department=IT&semester=4 (Subject-wise pie charts).
+    2. GET /api/attendance/risk?department=IT&semester=4 (Lists students < 75%).
+
+5. SUBSTITUTION (PROXY) WORKFLOW
+--------------------------------
+- Step 1: Faculty submits POST /api/attendance/substitution/request.
+- Step 2: HOD calls PATCH /api/attendance/substitution/{id}/approve.
+- Step 3: Approved record is stored with original faculty email + covering faculty email.
+- Step 4: Auto-detection now detects "Substitution Mode" and notifies the faculty.
+
+6. PLACMENT & COE MODULES
+--------------------------
+- Placement API: GET /api/placement/jobs, POST /api/placement/apply.
+- COE API: GET /api/coe/results/{studentId}, GET /api/coe/exam-timetable.
+
+--------------------------------------------------------------------------------
+REQUIREMENTS FOR AI AGENT ENHANCEMENTS
+--------------------------------------------------------------------------------
+To perform enhancements on this project, an AI Agent MUST have access to and follow these rules:
+
+1. REPOSITORY KNOWLEDGE:
+   - Microservices: attendance-service (8084), timetable-service (8085), iam-service, api-gateway.
+   - Frontend: React 18 + MUI v5 (Material UI).
+
+2. DATABASE INTEGRITY:
+   - Always check for "Composite Unique Constraints" before adding new marking logic.
+   - Ensure "Atomic Updates" for summaries (avoiding Race Conditions).
+   - Use JPA Converters for Case-Insensitive matching (especially for emails).
+
+3. SECURITY PROTOCOLS:
+   - Do NOT modify SecurityConfig.java or JwtFilter.java without explicit request.
+   - Use JwtUtil for extracting "department" and "email" claims from the token.
+   - All Faculty/HOD endpoints MUST have @PreAuthorize("hasRole('...')") annotations.
+
+4. INTER-SERVICE COMMUNICATION:
+   - Use @LoadBalanced RestTemplate for service-to-service calls.
+   - Wrap internal calls in Resilience4j Circuit Breakers (Retry + TimeLimiter).
+   - Base URL format: "lb://SERVICE-NAME/api/...".
+
+5. UI/UX STANDARDS (AESTHETICS):
+   - Use MUI 'soft' variants for Chips and Alerts.
+   - Use Glassmorphism (semi-transparent backgrounds) for premium cards.
+   - Always implement "Loading Skeletons" for data-heavy tables.
+   - Error Handling: Use reactive Snackbars/Banners for API failures.
+
+6. IDEMPOTENCY RULE:
+   - Every marking or approval API must be Idempotent (safe for network retries).
+   - Always perform an "Exists Check" or use "On Conflict Update" SQL logic.

@@ -1,0 +1,54 @@
+================================================================================
+EDUSPHERE AI - ATTENDANCE MODULE: EXISTING FEATURES & ARCHITECTURE
+================================================================================
+
+Currently, the Attendance Module is in its "Foundational Phase." While the 
+business logic is under active development, the architectural plumbing and 
+integration points are fully established.
+
+1. ARCHITECTURAL FOUNDATION (Backend)
+--------------------------------------
+- Dedicated Microservice: The 'attendance-service' is a standalone Spring Boot 
+  application running on Port 8084.
+- Service Discovery: Fully integrated with Netflix Eureka for dynamic scaling 
+  and discovery within the microservices cluster.
+- Security Protocol: JWT (JSON Web Token) authentication is pre-configured. 
+  The service is ready to validate tokens from the Auth Service.
+- Database Schema: A dedicated PostgreSQL database ('edusphere_attendance') is 
+  initialized, ensuring data isolation from student and auth records.
+- API Routing: The Spring Cloud Gateway is configured to route all 
+  '/api/attendance/**' requests directly to the attendance service.
+
+2. FRONTEND INTEGRATION (UI/UX)
+-------------------------------
+- Dedicated Module Route: A premium React-based 'AttendancePage.jsx' is 
+  accessible via the sidebar navigation.
+- Analytics Dashboards: The UI includes StatCards for:
+    * Total Classes
+    * Present/Absent Counts
+    * Attendance Percentage
+- Responsive Layout: Built using Material UI (MUI) Grid system for 
+  compatibility across mobile and desktop devices.
+- Student Dashboard Hooks: The main Student Dashboard already contains 
+  circular progress indicators and logic to display 'attendancePercentage'.
+
+3. API COMMUNICATION LAYER
+--------------------------
+- Centralized API Service: 'attendanceAPI.js' is implemented with Axios, 
+  defining the following core integration points:
+    * getAttendanceSummary(): Fetch institutional-wide metrics.
+    * getStudentAttendance(id): Retrieve detailed logs for a specific student.
+    * markAttendance(data): Entry point for faculty to submit daily logs.
+    * update/deleteAttendance(): Management endpoints for record corrections.
+
+4. CURRENT DEVELOPMENT STATUS
+-----------------------------
+- The system currently displays a "Module Under Development" status in the UI.
+- The backend contains the Security and Application configuration, providing 
+  the 'skeleton' required for the next phase of enhancement.
+- Planned features mentioned in the codebase include Biometric integration 
+  and QR-based attendance tracking.
+
+================================================================================
+Generated on: 2026-05-03
+================================================================================

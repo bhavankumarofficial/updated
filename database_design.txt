@@ -1,0 +1,184 @@
+================================================================================
+EDUSPHERE AI - COMPLETE DATABASE DESIGN SPECIFICATION
+================================================================================
+Project: EduSphere AI (Microservices Architecture)
+Database System: PostgreSQL (Relational) & MongoDB (NoSQL)
+Date: 2026-05-03
+Format: AI-Optimized Schema Definition
+
+--------------------------------------------------------------------------------
+1. AUTHENTICATION SERVICE DATABASE (PostgreSQL: edusphere_auth)
+--------------------------------------------------------------------------------
+This database manages user identities, security credentials, and system-wide roles.
+
+Table: users
+  - id (BIGINT, Primary Key, Auto-increment)
+  - name (VARCHAR(255)): Full name of the user
+  - email (VARCHAR(255), Unique): Primary identifier for login
+  - password (VARCHAR(255)): Encrypted password hash
+  - role (VARCHAR(50)): [STUDENT, FACULTY, HOD, PRINCIPAL, ADMIN]
+  - department (VARCHAR(100)): Academic department (e.g., CSE, IT, MECH)
+  - assigned_year (VARCHAR(20)): Academic year for students (e.g., 2021-2025)
+  - status (VARCHAR(50)): Account status (e.g., ACTIVE, SUSPENDED)
+  - active (BOOLEAN): Current login eligibility
+  - module_permissions (TEXT): JSON/Comma-separated list of permitted UI modules
+  - created_at (TIMESTAMP): Record creation timestamp
+
+--------------------------------------------------------------------------------
+2. STUDENT SERVICE DATABASE (PostgreSQL: edusphere_student)
+--------------------------------------------------------------------------------
+Stores comprehensive student profiles and academic metadata.
+
+Table: students
+  - id (BIGINT, Primary Key, Auto-increment)
+  - name (VARCHAR(255))
+  - email (VARCHAR(255), Unique)
+  - phone (VARCHAR(20))
+  - roll_no (VARCHAR(50), Unique): Institutional roll number
+  - department (VARCHAR(100))
+  - course (VARCHAR(100))
+  - semester (INTEGER): Current active semester (1-8)
+  - cgpa (DOUBLE): Cumulative Grade Point Average
+  - date_of_birth (DATE)
+  - gender (VARCHAR(20))
+  - address (VARCHAR(500))
+  - admission_year (INTEGER)
+  - guardian_name (VARCHAR(255))
+  - guardian_phone (VARCHAR(20))
+
+--------------------------------------------------------------------------------
+3. TIMETABLE SERVICE DATABASE (PostgreSQL: edusphere_timetable)
+--------------------------------------------------------------------------------
+Manages curriculum structure, subject definitions, and scheduling.
+
+Table: curriculum_subjects
+  - id (BIGINT, Primary Key, Auto-increment)
+  - department (VARCHAR(10))
+  - semester (INTEGER)
+  - subject_code (VARCHAR(20)): Unique code (e.g., CS8391)
+  - acronym (VARCHAR(10)): Short form (e.g., DS)
+  - title (VARCHAR(255)): Full subject name
+  - subject_type (VARCHAR(10)): [HS, BS, ES, PC, PE, OE, EEC]
+  - lecture_hours (INTEGER): Weekly L periods
+  - tutorial_hours (INTEGER): Weekly T periods
+  - practical_hours (INTEGER): Weekly P periods
+  - credits (DOUBLE): Credit weightage
+  - is_lab (BOOLEAN): Laboratory flag
+  - status (VARCHAR): [DRAFT, SUBMITTED, APPROVED, REJECTED, PUBLISHED]
+  - hod_remarks (TEXT): Feedback from HOD
+  - principal_remarks (TEXT): Feedback from Principal
+  - submitted_at, reviewed_at, published_at (TIMESTAMP)
+  - submitted_by, reviewed_by (VARCHAR(100))
+
+Table: timetables
+  - id (BIGINT, Primary Key, Auto-increment)
+  - department (VARCHAR(50))
+  - semester (VARCHAR(20))
+  - section (VARCHAR(10))
+  - status (VARCHAR): [DRAFT, HOD_REVIEW, PRINCIPAL_APPROVAL, PUBLISHED]
+  - schedule_data (TEXT): JSON representation of the weekly grid
+  - faculty_assignments (TEXT): JSON mapping of subject_code -> faculty_name
+  - generated_by (VARCHAR(100))
+  - created_at, updated_at (TIMESTAMP)
+
+Table: timetable_entries
+  - id (BIGINT, Primary Key, Auto-increment)
+  - department (VARCHAR(10))
+  - semester (INTEGER)
+  - section (VARCHAR(5))
+  - grid_json (TEXT): Optimized grid storage
+  - faculty_map_json (TEXT)
+  - published (BOOLEAN)
+  - generated_at, published_at (TIMESTAMP)
+  - generated_by (VARCHAR(100))
+
+Table: curriculum_notifications
+  - id (BIGINT, Primary Key, Auto-increment)
+  - recipient_role (VARCHAR(20)): Target role (PRINCIPAL/HOD)
+  - recipient_dept (VARCHAR(10)): Scope
+  - recipient_email (VARCHAR(100))
+  - message (VARCHAR(500))
+  - is_read (BOOLEAN)
+  - created_at (TIMESTAMP)
+  - event_type (VARCHAR(30)): [SUBMITTED, APPROVED, REJECTED, PUBLISHED]
+
+--------------------------------------------------------------------------------
+4. PLACEMENT SERVICE DATABASE (PostgreSQL: edusphere_placement)
+--------------------------------------------------------------------------------
+Manages student career data and recruitment eligibility.
+
+Table: resumes
+  - id (BIGINT, Primary Key, Auto-increment)
+  - student_id (BIGINT): FK link to student-service (conceptual)
+  - student_name (VARCHAR(255))
+  - roll_no (VARCHAR(50))
+  - department (VARCHAR(100))
+  - cgpa (DOUBLE)
+  - skills (VARCHAR(1000)): Comma-separated list
+  - certifications (VARCHAR(1000))
+  - experience (VARCHAR(1000))
+  - file_path (VARCHAR(500)): Path to stored PDF
+  - backlogs (INTEGER)
+  - ats_score (DOUBLE): AI-calculated compatibility score
+  - shortlisted (BOOLEAN)
+  - uploaded_at (TIMESTAMP)
+
+Table: placement_criteria
+  - id (BIGINT, Primary Key, Auto-increment)
+  - company_name (VARCHAR(255))
+  - min_cgpa (DOUBLE)
+  - required_skills (VARCHAR(1000))
+  - min_backlogs (INTEGER)
+  - job_role (VARCHAR(255))
+  - package_amount (DOUBLE): Salary in LPA
+  - created_by (VARCHAR(100))
+  - created_at (TIMESTAMP)
+
+--------------------------------------------------------------------------------
+5. ATTENDANCE SERVICE DATABASE (PostgreSQL: edusphere_attendance) [Phase 1 Schema]
+--------------------------------------------------------------------------------
+Designed for high-concurrency daily marking and reporting.
+
+Table: attendance_records (Proposed)
+  - id (BIGINT, Primary Key, Auto-increment)
+  - student_id (BIGINT)
+  - subject_code (VARCHAR(20))
+  - date (DATE)
+  - period (INTEGER): Period number (1-8)
+  - status (VARCHAR(20)): [PRESENT, ABSENT, LATE, EXCUSED]
+  - marked_by (VARCHAR(100)): Faculty identifier
+  - remarks (VARCHAR(255))
+  - created_at (TIMESTAMP)
+
+Table: attendance_summaries (Proposed)
+  - id (BIGINT, Primary Key, Auto-increment)
+  - student_id (BIGINT, Unique)
+  - total_classes (INTEGER)
+  - total_present (INTEGER)
+  - percentage (DOUBLE)
+  - last_updated (TIMESTAMP)
+
+--------------------------------------------------------------------------------
+6. ANALYTICS SERVICE DATABASE (MongoDB: edusphere_analytics)
+--------------------------------------------------------------------------------
+NoSQL storage for aggregated performance metrics and trends.
+
+Collection: performance_metrics
+  - _id (ObjectId)
+  - metric_type (String): [ATTENDANCE_TREND, PLACEMENT_STATS, ACADEMIC_PROGRESS]
+  - entity_id (String): Department or Student ID
+  - values (Array): [ { date: Date, value: Double } ]
+  - metadata (Map): Additional contextual dimensions
+  - calculated_at (ISODate)
+
+--------------------------------------------------------------------------------
+7. RELATIONSHIP GRAPH (Conceptual)
+--------------------------------------------------------------------------------
+- users.email <---> students.email (Identity Link)
+- students.roll_no <---> resumes.roll_no (Profile Link)
+- curriculum_subjects.subject_code <---> attendance_records.subject_code (Academic Link)
+- timetable_entries.department/semester <---> attendance_records (Schedule Link)
+
+================================================================================
+End of Document
+================================================================================

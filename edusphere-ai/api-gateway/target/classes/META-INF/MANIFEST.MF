@@ -1,5 +1,5 @@
 Manifest-Version: 1.0
-Build-Jdk-Spec: 21
+Build-Jdk-Spec: 25
 Class-Path: spring-cloud-starter-gateway-4.1.0.jar spring-cloud-starter-
  4.1.0.jar spring-cloud-context-4.1.0.jar spring-security-crypto-6.2.2.j
  ar spring-cloud-commons-4.1.0.jar spring-security-rsa-1.1.1.jar bcprov-

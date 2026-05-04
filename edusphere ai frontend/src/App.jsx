@@ -10,25 +10,25 @@ import UserManagementPage from './pages/users/UserManagementPage';
 import ChangePasswordPage from './pages/profile/ChangePasswordPage';
 
 // Pages that may exist - wrap each in try/catch via lazy
-const StudentListPage   = lazy(() => import('./pages/students/StudentListPage').catch(() => ({ default: () => <Fallback title="Students"/> })));
-const StudentDeptPage   = lazy(() => import('./pages/students/StudentDeptPage').catch(() => ({ default: () => <Fallback title="Student Department"/> })));
-const AttendancePage    = lazy(() => import('./pages/attendance/AttendancePage').catch(() => ({ default: () => <Fallback title="Attendance"/> })));
-const TimetablePage     = lazy(() => import('./pages/timetable/TimetablePage').catch(() => ({ default: () => <Fallback title="Timetable"/> })));
-const ExamsPage         = lazy(() => import('./pages/exams/ExamsPage').catch(() => ({ default: () => <Fallback title="Examinations"/> })));
-const PlacementPage     = lazy(() => import('./pages/placement/PlacementPage').catch(() => ({ default: () => <Fallback title="Placement"/> })));
-const AnalyticsPage     = lazy(() => import('./pages/analytics/AnalyticsPage').catch(() => ({ default: () => <Fallback title="Analytics"/> })));
-const LibraryPage       = lazy(() => import('./pages/library/LibraryPage').catch(() => ({ default: () => <Fallback title="Library"/> })));
-const DepartmentPage    = lazy(() => import('./pages/departments/DepartmentPage').catch(() => ({ default: () => <Fallback title="Departments"/> })));
-const CoursePage        = lazy(() => import('./pages/courses/CoursePage').catch(() => ({ default: () => <Fallback title="Courses"/> })));
-const HostelPage        = lazy(() => import('./pages/hostel/HostelPage').catch(() => ({ default: () => <Fallback title="Hostel"/> })));
-const FinancePage       = lazy(() => import('./pages/finance/FinancePage').catch(() => ({ default: () => <Fallback title="Finance"/> })));
-const AIChatbotPage     = lazy(() => import('./pages/chatbot/AIChatbotPage').catch(() => ({ default: () => <Fallback title="AI Chatbot"/> })));
-const ReportsPage       = lazy(() => import('./pages/reports/ReportsPage').catch(() => ({ default: () => <Fallback title="Reports"/> })));
-const CertificatesPage  = lazy(() => import('./pages/certificates/CertificatesPage').catch(() => ({ default: () => <Fallback title="Certificates"/> })));
-const LMSPage           = lazy(() => import('./pages/lms/LMSPage').catch(() => ({ default: () => <Fallback title="LMS"/> })));
-const AlumniPage        = lazy(() => import('./pages/alumni/AlumniPage').catch(() => ({ default: () => <Fallback title="Alumni"/> })));
-const SettingsPage      = lazy(() => import('./pages/settings/SettingsPage').catch(() => ({ default: () => <Fallback title="Settings"/> })));
-const NotificationsPage = lazy(() => import('./pages/notifications/NotificationsPage').catch(() => ({ default: () => <Fallback title="Notifications"/> })));
+const StudentListPage   = lazy(() => import('./pages/students/StudentListPage').catch(err => { console.error("StudentList load error:", err); return { default: () => <Fallback title="Students"/> }; }));
+const StudentDeptPage   = lazy(() => import('./pages/students/StudentDeptPage').catch(err => { console.error("StudentDept load error:", err); return { default: () => <Fallback title="Student Department"/> }; }));
+const AttendancePage    = lazy(() => import('./pages/attendance/AttendancePage').catch(err => { console.error("Attendance load error:", err); return { default: () => <Fallback title="Attendance"/> }; }));
+const TimetablePage     = lazy(() => import('./pages/timetable/TimetablePage').catch(err => { console.error("Timetable load error:", err); return { default: () => <Fallback title="Timetable"/> }; }));
+const ExamsPage         = lazy(() => import('./pages/exams/ExamsPage').catch(err => { console.error("Exams load error:", err); return { default: () => <Fallback title="Examinations"/> }; }));
+const PlacementPage     = lazy(() => import('./pages/placement/PlacementPage').catch(err => { console.error("Placement load error:", err); return { default: () => <Fallback title="Placement"/> }; }));
+const AnalyticsPage     = lazy(() => import('./pages/analytics/AnalyticsPage').catch(err => { console.error("Analytics load error:", err); return { default: () => <Fallback title="Analytics"/> }; }));
+const LibraryPage       = lazy(() => import('./pages/library/LibraryPage').catch(err => { console.error("Library load error:", err); return { default: () => <Fallback title="Library"/> }; }));
+const DepartmentPage    = lazy(() => import('./pages/departments/DepartmentPage').catch(err => { console.error("Departments load error:", err); return { default: () => <Fallback title="Departments"/> }; }));
+const CoursePage        = lazy(() => import('./pages/courses/CoursePage').catch(err => { console.error("Courses load error:", err); return { default: () => <Fallback title="Courses"/> }; }));
+const HostelPage        = lazy(() => import('./pages/hostel/HostelPage').catch(err => { console.error("Hostel load error:", err); return { default: () => <Fallback title="Hostel"/> }; }));
+const FinancePage       = lazy(() => import('./pages/finance/FinancePage').catch(err => { console.error("Finance load error:", err); return { default: () => <Fallback title="Finance"/> }; }));
+const AIChatbotPage     = lazy(() => import('./pages/chatbot/AIChatbotPage').catch(err => { console.error("Chatbot load error:", err); return { default: () => <Fallback title="AI Chatbot"/> }; }));
+const ReportsPage       = lazy(() => import('./pages/reports/ReportsPage').catch(err => { console.error("Reports load error:", err); return { default: () => <Fallback title="Reports"/> }; }));
+const CertificatesPage  = lazy(() => import('./pages/certificates/CertificatesPage').catch(err => { console.error("Certificates load error:", err); return { default: () => <Fallback title="Certificates"/> }; }));
+const LMSPage           = lazy(() => import('./pages/lms/LMSPage').catch(err => { console.error("LMS load error:", err); return { default: () => <Fallback title="LMS"/> }; }));
+const AlumniPage        = lazy(() => import('./pages/alumni/AlumniPage').catch(err => { console.error("Alumni load error:", err); return { default: () => <Fallback title="Alumni"/> }; }));
+const SettingsPage      = lazy(() => import('./pages/settings/SettingsPage').catch(err => { console.error("Settings load error:", err); return { default: () => <Fallback title="Settings"/> }; }));
+const NotificationsPage = lazy(() => import('./pages/notifications/NotificationsPage').catch(err => { console.error("Notifications load error:", err); return { default: () => <Fallback title="Notifications"/> }; }));
 
 // Safe fallback for any page that fails to load
 const Fallback = ({ title = 'Page' }) => (

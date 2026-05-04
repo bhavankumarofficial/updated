@@ -4,7 +4,7 @@ import axiosInstance from '../../api/axiosInstance';
 import { getDefaultDeptMetadata, getSemesters } from '../../api/constantsAPI';
 
 const YEARS = ['1st year','2nd year','3rd year','4th year'];
-const SEMESTERS_MAP = { '1st year':[1,2], '2nd year':[3,4], '3rd year':[5,6], '4th year':[7,8] };
+const SEMESTERS = { '1st year':[1,2], '2nd year':[3,4], '3rd year':[5,6], '4th year':[7,8] };
 
 const ROLE_PERMS = {
   SUPER_ADMIN:       { canCreate:true,  canEdit:true,  canDelete:true,  canView:true },
@@ -25,7 +25,7 @@ const COURSE_MAP = {
 const emptyStudent = (dept, year) => ({
   name:'', email:'', phone:'', gender:'Male',
   rollNo:'', department: dept, course: COURSE_MAP[dept] || '',
-  semester: SEMESTERS_MAP[year]?.[0] || 1,
+  semester: SEMESTERS[year]?.[0] || 1,
   cgpa:'', admissionYear: new Date().getFullYear(),
   address:'', guardianName:'', guardianPhone:'',
   dateOfBirth:'', status:'ACTIVE'
@@ -271,12 +271,14 @@ const StudentDeptPage = () => {
     <div style={{ width:'100%', fontFamily:"'Segoe UI',sans-serif" }}>
 
       {/* ── Header ── */}
-      <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'6px' }}>
-        <button onClick={() => navigate('/students')}
-          style={{ ...btn('#F3F4F6','#374151'), padding:'8px 12px', fontSize:'12px' }}>
-          ← Back
-        </button>
-        <span style={{ fontSize:'24px' }}>{meta.icon}</span>
+      <div style={{ display:'flex', alignItems:'center', gap:'16px', marginBottom:'20px' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
+          <button onClick={() => navigate('/students')}
+            style={{ ...btn('#F3F4F6','#374151'), padding:'8px 12px', fontSize:'12px' }}>
+            ← Back
+          </button>
+        </div>
+        <span style={{ fontSize:'28px' }}>{meta.icon}</span>
         <div>
           <h1 style={{ color:'#0F2744', fontWeight:800, fontSize:'22px', margin:0 }}>
             {deptName} — {meta.full}
